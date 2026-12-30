@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>均线缠绕交易标的筛选器（纯前端版）</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #192233;
+      --border: #243047;
+      --text: #e6edf7;
+      --muted: #8b9bb4;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --red: #f43f5e;
+      --red-bg: rgba(244, 63, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --purple-bg: rgba(139, 92, 246, 0.14);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 20px 48px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .title-group h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .title-group p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      padding: 9px 15px;
+      font-size: 13px;
+      font-weight: 600;
+      transition: all 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
+    .btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .field input, .field select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 13px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 22px; font-weight: 700; font-family: var(--mono); }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .table-scroll { overflow-x: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    thead th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-weight: 600;
+      text-align: left;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      user-select: none;
+      cursor: pointer;
+    }
+    thead th:hover { color: var(--text); }
+    thead th.num, tbody td.num { text-align: right; }
+
+    tbody tr {
+      border-bottom: 1px solid rgba(36, 48, 71, 0.65);
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    tbody tr:hover { background: rgba(59, 130, 246, 0.08); }
+    tbody tr:last-child { border-bottom: none; }
+
+    tbody td {
+      padding: 11px 14px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .mono { font-family: var(--mono); }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+
+    .symbol-cell { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+    .symbol-base { font-size: 14px; }
+    .symbol-quote { font-size: 11px; color: var(--muted); font-weight: 500; }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .badge-vol { background: rgba(59, 130, 246, 0.16); color: #60a5fa; }
+    .badge-gain { background: var(--amber-bg); color: var(--amber); }
+    .badge-both { background: var(--purple-bg); color: #a78bfa; }
+
+    .badge-above { background: var(--green-bg); color: var(--green); }
+    .badge-mid { background: var(--amber-bg); color: var(--amber); }
+    .badge-below { background: var(--red-bg); color: var(--red); }
+
+    .atr-bar-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: flex-end;
+    }
+    .atr-bar {
+      width: 56px;
+      height: 6px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .atr-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--green), var(--amber));
+      border-radius: 999px;
+    }
+
+    .status-box {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--muted);
+    }
+
+    .progress-bar {
+      width: 280px;
+      max-width: 90%;
+      height: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      margin: 14px auto 0;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.15s ease;
+    }
+
+    .spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-banner {
+      background: var(--red-bg);
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      color: #fecdd3;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      display: none;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 8, 15, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 520px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .modal-header h2 { margin: 0; font-size: 18px; }
+    .modal-close {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 20px;
+      padding: 4px 8px;
+    }
+    .modal-close:hover { color: var(--text); }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .detail-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .detail-item .lbl { font-size: 11px; color: var(--muted); }
+    .detail-item .val { font-size: 14px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+
+    .modal-footer { display: flex; justify-content: flex-end; gap: 10px; }
+    .link-btn {
+      display: inline-block;
+      text-decoration: none;
+      background: var(--accent);
+      color: #fff;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .link-btn:hover { background: var(--accent-hover); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-group">
+        <h1>均线缠绕交易标的筛选器</h1>
+        <p>纯前端直连 Binance 公开行情（无需后端）｜收盘价 ≥ 周线MA20×0.9 且 日线三均线极差 ≤ k×ATR(20) [SMA]</p>
+      </div>
+      <div class="header-actions">
+        <button id="exportBtn" class="btn-secondary" disabled>导出 CSV</button>
+        <button id="refreshBtn" class="btn-primary">重新筛选</button>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner"></div>
+
+    <div class="panel">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="paramK">缠绕度阈值 k (ATR 倍数)</label>
+          <input id="paramK" type="number" step="0.1" min="0.1" value="2.0" />
+        </div>
+        <div class="field">
+          <label for="paramVol">24H 成交额 Top N</label>
+          <input id="paramVol" type="number" step="10" min="10" value="100" />
+        </div>
+        <div class="field">
+          <label for="paramGain">24H 涨幅 Top N</label>
+          <input id="paramGain" type="number" step="10" min="10" value="50" />
+        </div>
+        <div class="field">
+          <label for="paramDays">最小日线 K 线数</label>
+          <input id="paramDays" type="number" step="10" min="120" value="140" />
+        </div>
+        <div class="field">
+          <label for="searchInput">搜索币种</label>
+          <input id="searchInput" type="text" placeholder="如 BTC / STRK..." />
+        </div>
+        <div class="field">
+          <label for="sourceFilter">来源榜单</label>
+          <select id="sourceFilter">
+            <option value="ALL">全部来源</option>
+            <option value="成交额Top100">成交额Top100</option>
+            <option value="涨幅Top50">涨幅Top50</option>
+            <option value="成交额+涨幅">成交额+涨幅</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="posFilter">相对均线位置</label>
+          <select id="posFilter">
+            <option value="ALL">全部位置</option>
+            <option value="均线之上">均线之上</option>
+            <option value="均线之间">均线之间</option>
+            <option value="均线之下">均线之下</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">符合条件标的</div>
+        <div id="kpiMatched" class="kpi-value">-</div>
+        <div id="kpiMatchedSub" class="kpi-sub">当前显示 0 个</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">去重候选标的池</div>
+        <div id="kpiUniverse" class="kpi-value">-</div>
+        <div id="kpiFetchedSub" class="kpi-sub">成功拉取 K 线 -</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">最紧缠绕度</div>
+        <div id="kpiTightest" class="kpi-value">-</div>
+        <div id="kpiTightestSub" class="kpi-sub">-</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">最近更新时间</div>
+        <div id="kpiTime" class="kpi-value" style="font-size: 16px; padding-top: 4px;">-</div>
+        <div id="kpiElapsed" class="kpi-sub">等待加载</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <div id="loadingBox" class="status-box">
+        <div class="spinner"></div>
+        <div id="loadingText">正在拉取 Binance 现货 USDT 标的池...</div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+      <div id="tableScroll" class="table-scroll" style="display: none;">
+        <table>
+          <thead>
+            <tr>
+              <th class="num" data-key="rank">#</th>
+              <th data-key="symbol">币种</th>
+              <th data-key="source_tag">来源榜单</th>
+              <th class="num" data-key="current_price">当前价 (USDT)</th>
+              <th class="num" data-key="weekly_deviation_pct">周线偏离度</th>
+              <th class="num" data-key="entanglement_atr">缠绕度 (ATR倍数)</th>
+              <th class="num" data-key="price_change_pct">24H 涨跌幅</th>
+              <th data-key="ma_position">相对均线位置</th>
+              <th class="num" data-key="quote_volume">24H 成交额</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+      <div id="emptyBox" class="status-box" style="display: none;">
+        没有符合当前筛选条件或过滤条件的标的。
+      </div>
+    </div>
+  </div>
+
+  <div id="detailModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modalTitle">-</h2>
+        <button id="modalClose" class="modal-close" aria-label="关闭">&times;</button>
+      </div>
+      <div id="modalBody" class="detail-grid"></div>
+      <div class="modal-footer">
+        <a id="binanceLink" class="link-btn" href="#" target="_blank" rel="noopener noreferrer">在 Binance 查看行情</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ENDPOINTS = [
+      "https://data-api.binance.vision",
+      "https://api.binance.com",
+    ];
+    let activeBaseUrl = ENDPOINTS[0];
+
+    const EXCLUDED_STABLECOINS = new Set([
+      "USDC", "FDUSD", "TUSD", "DAI", "USDP", "BUSD", "USDE", "PYUSD",
+      "USDD", "UST", "USTC", "USD1", "BFUSD", "RLUSD", "SUSD", "GUSD",
+      "FRAX", "LUSD", "PAX", "EUR", "AEUR", "EURI", "EURS", "XUSD",
+      "U", "USD", "USDS", "USDG", "USDX", "USDQ", "ZUSD",
+    ]);
+    const LEVERAGED_SUFFIXES = ["UP", "DOWN", "BULL", "BEAR"];
+
+    let allResults = [];
+    let currentFiltered = [];
+    let sortKey = "entanglement_atr";
+    let sortAsc = true;
+
+    const el = (id) => document.getElementById(id);
+
+    async function fetchBinanceJson(path) {
+      for (const base of [activeBaseUrl, ...ENDPOINTS.filter((u) => u !== activeBaseUrl)]) {
+        try {
+          const resp = await fetch(`${base}${path}`);
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          activeBaseUrl = base;
+          return await resp.json();
+        } catch (err) {
+          if (base === ENDPOINTS[ENDPOINTS.length - 1] && base !== activeBaseUrl) {
+            throw err;
+          }
+        }
+      }
+      const resp = await fetch(`${activeBaseUrl}${path}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return await resp.json();
+    }
+
+    function isExcludedBase(base) {
+      if (EXCLUDED_STABLECOINS.has(base)) return true;
+      return LEVERAGED_SUFFIXES.some((s) => base.endsWith(s));
+    }
+
+    function smaLast(arr, period) {
+      if (arr.length < period) return null;
+      let sum = 0;
+      for (let i = arr.length - period; i < arr.length; i++) {
+        sum += arr[i];
+      }
+      return sum / period;
+    }
+
+    function computeAtrSma(dailyKlines, period) {
+      if (dailyKlines.length < period + 1) return null;
+      const startIdx = dailyKlines.length - period;
+      let trSum = 0;
+      for (let i = startIdx; i < dailyKlines.length; i++) {
+        const high = parseFloat(dailyKlines[i][2]);
+        const low = parseFloat(dailyKlines[i][3]);
+        const prevClose = parseFloat(dailyKlines[i - 1][4]);
+        const tr = Math.max(
+          high - low,
+          Math.abs(high - prevClose),
+          Math.abs(low - prevClose)
+        );
+        trSum += tr;
+      }
+      const atr = trSum / period;
+      return atr > 0 ? atr : null;
+    }
+
+    async function runPool(items, concurrency, worker) {
+      let index = 0;
+      let completed = 0;
+      const results = new Array(items.length);
+
+      async function next() {
+        while (index < items.length) {
+          const cur = index++;
+          try {
+            results[cur] = await worker(items[cur], cur);
+          } catch (_) {
+            results[cur] = null;
+          }
+          completed++;
+          const pct = Math.round((completed / items.length) * 100);
+          el("progressFill").style.width = `${pct}%`;
+          el("loadingText").textContent = `正在并发拉取 K 线数据：${completed} / ${items.length}（${pct}%）`;
+        }
+      }
+
+      const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => next());
+      await Promise.all(workers);
+      return results;
+    }
+
+    function formatPrice(p) {
+      if (p >= 1000) return p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      if (p >= 1) return p.toFixed(4);
+      if (p >= 0.01) return p.toFixed(5);
+      return p.toFixed(8);
+    }
+
+    function formatVol(v) {
+      if (v >= 1e9) return (v / 1e9).toFixed(2) + "B";
+      if (v >= 1e6) return (v / 1e6).toFixed(2) + "M";
+      if (v >= 1e3) return (v / 1e3).toFixed(1) + "K";
+      return v.toFixed(0);
+    }
+
+    function sourceBadge(tag) {
+      if (tag === "成交额+涨幅") return `<span class="badge badge-both">${tag}</span>`;
+      if (tag === "涨幅Top50") return `<span class="badge badge-gain">${tag}</span>`;
+      return `<span class="badge badge-vol">${tag}</span>`;
+    }
+
+    function posBadge(pos) {
+      if (pos === "均线之上") return `<span class="badge badge-above">${pos}</span>`;
+      if (pos === "均线之下") return `<span class="badge badge-below">${pos}</span>`;
+      return `<span class="badge badge-mid">${pos}</span>`;
+    }
+
+    function applyFiltersAndRender() {
+      const q = el("searchInput").value.trim().toUpperCase();
+      const src = el("sourceFilter").value;
+      const pos = el("posFilter").value;
+      const kVal = parseFloat(el("paramK").value) || 2.0;
+
+      currentFiltered = allResults.filter((item) => {
+        if (q && !item.symbol.toUpperCase().includes(q) && !item.base_asset.toUpperCase().includes(q)) {
+          return false;
+        }
+        if (src !== "ALL" && item.source_tag !== src) return false;
+        if (pos !== "ALL" && item.ma_position !== pos) return false;
+        return true;
+      });
+
+      currentFiltered.sort((a, b) => {
+        const va = a[sortKey];
+        const vb = b[sortKey];
+        if (typeof va === "string") {
+          return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+        }
+        return sortAsc ? va - vb : vb - va;
+      });
+
+      el("kpiMatchedSub").textContent = `当前筛选显示 ${currentFiltered.length} 个`;
+      el("exportBtn").disabled = currentFiltered.length === 0;
+
+      if (currentFiltered.length === 0) {
+        el("tableScroll").style.display = "none";
+        el("emptyBox").style.display = "block";
+        return;
+      }
+
+      el("emptyBox").style.display = "none";
+      el("tableScroll").style.display = "block";
+
+      const tbody = el("tableBody");
+      tbody.innerHTML = "";
+
+      currentFiltered.forEach((item, idx) => {
+        const tr = document.createElement("tr");
+        const devCls = item.weekly_deviation_pct >= 0 ? "pos" : "neg";
+        const chgCls = item.price_change_pct >= 0 ? "pos" : "neg";
+        const pctWidth = Math.min(100, Math.max(6, (item.entanglement_atr / kVal) * 100));
+
+        tr.innerHTML = `
+          <td class="num mono">${idx + 1}</td>
+          <td>
+            <div class="symbol-cell">
+              <span class="symbol-base">${item.base_asset}</span>
+              <span class="symbol-quote">/ USDT</span>
+            </div>
+          </td>
+          <td>${sourceBadge(item.source_tag)}</td>
+          <td class="num mono">${formatPrice(item.current_price)}</td>
+          <td class="num mono ${devCls}">${item.weekly_deviation_pct >= 0 ? "+" : ""}${item.weekly_deviation_pct.toFixed(2)}%</td>
+          <td class="num mono">
+            <div class="atr-bar-wrap">
+              <div class="atr-bar"><div class="atr-fill" style="width:${pctWidth}%"></div></div>
+              <span>${item.entanglement_atr.toFixed(2)}x</span>
+            </div>
+          </td>
+          <td class="num mono ${chgCls}">${item.price_change_pct >= 0 ? "+" : ""}${item.price_change_pct.toFixed(2)}%</td>
+          <td>${posBadge(item.ma_position)}</td>
+          <td class="num mono">$${formatVol(item.quote_volume)}</td>
+        `;
+        tr.addEventListener("click", () => openModal(item));
+        tbody.appendChild(tr);
+      });
+    }
+
+    function openModal(item) {
+      el("modalTitle").textContent = `${item.symbol} 指标明细`;
+      el("binanceLink").href = `https://www.binance.com/zh-CN/trade/${item.base_asset}_USDT?type=spot`;
+      el("modalBody").innerHTML = `
+        <div class="detail-item"><div class="lbl">当前价格</div><div class="val">${formatPrice(item.current_price)}</div></div>
+        <div class="detail-item"><div class="lbl">周线 MA20（底线 ×0.9）</div><div class="val">${formatPrice(item.weekly_ma20)}（${formatPrice(item.weekly_ma20 * 0.9)}）</div></div>
+        <div class="detail-item"><div class="lbl">日线 MA20</div><div class="val">${formatPrice(item.ma20)}</div></div>
+        <div class="detail-item"><div class="lbl">日线 MA60</div><div class="val">${formatPrice(item.ma60)}</div></div>
+        <div class="detail-item"><div class="lbl">日线 MA120</div><div class="val">${formatPrice(item.ma120)}</div></div>
+        <div class="detail-item"><div class="lbl">日线 ATR(20) [SMA]</div><div class="val">${formatPrice(item.atr20)}</div></div>
+        <div class="detail-item"><div class="lbl">缠绕度 (ATR 倍数)</div><div class="val">${item.entanglement_atr.toFixed(3)}x</div></div>
+        <div class="detail-item"><div class="lbl">相对均线位置</div><div class="val">${item.ma_position}</div></div>
+      `;
+      el("detailModal").classList.add("open");
+    }
+
+    async function loadScreen() {
+      const t0 = performance.now();
+      const k = parseFloat(el("paramK").value) || 2.0;
+      const topVolN = parseInt(el("paramVol").value, 10) || 100;
+      const topGainN = parseInt(el("paramGain").value, 10) || 50;
+      const minDays = parseInt(el("paramDays").value, 10) || 140;
+
+      el("errorBanner").style.display = "none";
+      el("loadingBox").style.display = "block";
+      el("tableScroll").style.display = "none";
+      el("emptyBox").style.display = "none";
+      el("progressFill").style.width = "0%";
+      el("loadingText").textContent = "正在拉取 Binance 现货 USDT 标的池...";
+      el("refreshBtn").disabled = true;
+
+      try {
+        const [exchangeInfo, tickers] = await Promise.all([
+          fetchBinanceJson("/api/v3/exchangeInfo"),
+          fetchBinanceJson("/api/v3/ticker/24hr"),
+        ]);
+
+        const validSymbols = new Map();
+        for (const item of exchangeInfo.symbols || []) {
+          if (
+            item.status === "TRADING" &&
+            item.quoteAsset === "USDT" &&
+            item.isSpotTradingAllowed !== false &&
+            !isExcludedBase(item.baseAsset || "")
+          ) {
+            validSymbols.set(item.symbol, item.baseAsset);
+          }
+        }
+
+        const eligible = [];
+        for (const t of tickers) {
+          const base = validSymbols.get(t.symbol);
+          if (!base) continue;
+          const quoteVol = parseFloat(t.quoteVolume || "0");
+          const lastPrice = parseFloat(t.lastPrice || "0");
+          if (quoteVol <= 0 || lastPrice <= 0) continue;
+          eligible.push({
+            symbol: t.symbol,
+            base_asset: base,
+            quote_volume: quoteVol,
+            price_change_pct: parseFloat(t.priceChangePercent || "0"),
+          });
+        }
+
+        const topVol = [...eligible].sort((a, b) => b.quote_volume - a.quote_volume).slice(0, topVolN);
+        const topGain = [...eligible].sort((a, b) => b.price_change_pct - a.price_change_pct).slice(0, topGainN);
+
+        const volSet = new Set(topVol.map((x) => x.symbol));
+        const gainSet = new Set(topGain.map((x) => x.symbol));
+
+        const candidateMap = new Map();
+        for (const item of [...topVol, ...topGain]) {
+          if (candidateMap.has(item.symbol)) continue;
+          const inVol = volSet.has(item.symbol);
+          const inGain = gainSet.has(item.symbol);
+          const source_tag = inVol && inGain ? "成交额+涨幅" : inVol ? "成交额Top100" : "涨幅Top50";
+          candidateMap.set(item.symbol, { ...item, source_tag });
+        }
+        const candidates = Array.from(candidateMap.values());
+
+        let fetchedCount = 0;
+        const evaluated = await runPool(candidates, 10, async (cand) => {
+          const [daily, weekly] = await Promise.all([
+            fetchBinanceJson(`/api/v3/klines?symbol=${cand.symbol}&interval=1d&limit=200`),
+            fetchBinanceJson(`/api/v3/klines?symbol=${cand.symbol}&interval=1w&limit=30`),
+          ]);
+          fetchedCount++;
+
+          if (!Array.isArray(daily) || !Array.isArray(weekly)) return null;
+          if (daily.length < minDays || weekly.length < 20) return null;
+
+          const dailyCloses = daily.map((r) => parseFloat(r[4]));
+          const weeklyCloses = weekly.map((r) => parseFloat(r[4]));
+          const latestClose = dailyCloses[dailyCloses.length - 1];
+          const weeklyMa20 = smaLast(weeklyCloses, 20);
+          if (!latestClose || !weeklyMa20 || latestClose < weeklyMa20 * 0.9) return null;
+
+          const ma20 = smaLast(dailyCloses, 20);
+          const ma60 = smaLast(dailyCloses, 60);
+          const ma120 = smaLast(dailyCloses, 120);
+          const atr20 = computeAtrSma(daily, 20);
+          if (!ma20 || !ma60 || !ma120 || !atr20) return null;
+
+          const maMax = Math.max(ma20, ma60, ma120);
+          const maMin = Math.min(ma20, ma60, ma120);
+          const entanglementAtr = (maMax - maMin) / atr20;
+          if (entanglementAtr > k) return null;
+
+          const maPos = latestClose > maMax ? "均线之上" : latestClose < maMin ? "均线之下" : "均线之间";
+          const weeklyDevPct = ((latestClose - weeklyMa20) / weeklyMa20) * 100;
+
+          return {
+            ...cand,
+            current_price: latestClose,
+            weekly_ma20: weeklyMa20,
+            ma20,
+            ma60,
+            ma120,
+            atr20,
+            weekly_deviation_pct: weeklyDevPct,
+            entanglement_atr: entanglementAtr,
+            ma_position: maPos,
+          };
+        });
+
+        allResults = evaluated.filter(Boolean).sort((a, b) => a.entanglement_atr - b.entanglement_atr);
+
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(2);
+        const nowStr = new Date().toLocaleString("zh-CN", { hour12: false });
+
+        el("kpiMatched").textContent = allResults.length;
+        el("kpiUniverse").textContent = candidates.length;
+        el("kpiFetchedSub").textContent = `成功拉取 K 线 ${fetchedCount}/${candidates.length}`;
+        el("kpiTime").textContent = nowStr;
+        el("kpiElapsed").textContent = `扫描耗时 ${elapsed}s`;
+
+        if (allResults.length > 0) {
+          const best = allResults[0];
+          el("kpiTightest").textContent = `${best.entanglement_atr.toFixed(2)}x`;
+          el("kpiTightestSub").textContent = `${best.symbol} (${best.ma_position})`;
+        } else {
+          el("kpiTightest").textContent = "-";
+          el("kpiTightestSub").textContent = "无匹配标的";
+        }
+
+        el("loadingBox").style.display = "none";
+        applyFiltersAndRender();
+      } catch (err) {
+        el("loadingBox").style.display = "none";
+        el("errorBanner").textContent = `加载失败（请检查网络是否可访问 Binance API）：${err.message}`;
+        el("errorBanner").style.display = "block";
+      } finally {
+        el("refreshBtn").disabled = false;
+      }
+    }
+
+    function exportCsv() {
+      if (!currentFiltered.length) return;
+      const headers = ["币种", "来源榜单", "当前价", "周线MA20", "周线偏离度(%)", "缠绕度(ATR倍数)", "24H涨跌幅(%)", "相对均线位置", "24H成交额"];
+      const lines = [headers.join(",")];
+      currentFiltered.forEach((r) => {
+        lines.push([
+          r.symbol,
+          r.source_tag,
+          r.current_price,
+          r.weekly_ma20.toFixed(8),
+          r.weekly_deviation_pct.toFixed(2),
+          r.entanglement_atr.toFixed(4),
+          r.price_change_pct.toFixed(2),
+          r.ma_position,
+          r.quote_volume.toFixed(2),
+        ].join(","));
+      });
+      const blob = new Blob(["\uFEFF" + lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ma_entanglement_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    document.querySelectorAll("thead th[data-key]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.key;
+        if (key === "rank") return;
+        if (sortKey === key) {
+          sortAsc = !sortAsc;
+        } else {
+          sortKey = key;
+          sortAsc = key === "entanglement_atr" || key === "symbol";
+        }
+        applyFiltersAndRender();
+      });
+    });
+
+    el("refreshBtn").addEventListener("click", loadScreen);
+    el("exportBtn").addEventListener("click", exportCsv);
+    el("searchInput").addEventListener("input", applyFiltersAndRender);
+    el("sourceFilter").addEventListener("change", applyFiltersAndRender);
+    el("posFilter").addEventListener("change", applyFiltersAndRender);
+    el("modalClose").addEventListener("click", () => el("detailModal").classList.remove("open"));
+    el("detailModal").addEventListener("click", (e) => {
+      if (e.target === el("detailModal")) el("detailModal").classList.remove("open");
+    });
+
+    loadScreen();
+  </script>
+</body>
+</html>
